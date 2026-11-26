@@ -1,0 +1,8 @@
+{
+  "name": "Slats",
+  "cat": "Toys",
+  "icon": "star",
+  "desc": "A row of gold slats that spin as you swipe across them, then slow down and click back to rest. Port of a 2007 Processing sketch.",
+  "path": "slats/",
+  "live": false
+}
