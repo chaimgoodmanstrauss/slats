@@ -17,30 +17,29 @@
   #bar { position: fixed; top: 10px; right: 12px; display: flex; gap: 8px; align-items: stretch; }
   #bar button { background: rgba(60,40,10,.55); border: 1px solid rgba(255,240,200,.4); color: #fff8e0; border-radius: 4px;
                 padding: 3px 8px; cursor: pointer; font: inherit; display: flex; align-items: center; justify-content: center; }
-  #snd { padding: 3px 6px; }
-  #snd svg { width: 18px; height: 18px; display: block; }
+  #snd, #fs { padding: 3px 6px; }
+  #snd svg, #fs svg { width: 18px; height: 18px; display: block; }
   #snd .x { display: none; } #snd.off .x { display: inline; } #snd.off .waves { display: none; }
   #fsx { display: none !important; }
-  body.full #fs, body.full #hint { display: none; }           /* full screen keeps the sound button */
+  body.full #fs { display: none; }           /* full screen keeps the sound button */
   @media (pointer: coarse) { body.full.needx #fsx { display: flex !important; } } /* one exit X: ours, unless Safari's full screen shows its own */
-  #hint { text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-  #hint { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; pointer-events: none;
-          transition: opacity 1s; padding: 0 12px; }
   /* phones / touch screens: bigger controls and text, clear of the notch and home bar */
   @media (pointer: coarse) {
     body { font-size: 17px; }
     #bar { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
     #bar button { padding: 10px 16px; border-radius: 8px; }
-    #snd, #fsx { padding: 10px 12px; } #snd svg { width: 26px; height: 26px; }
-    #hint { bottom: calc(14px + env(safe-area-inset-bottom)); }
+    #snd, #fs, #fsx { padding: 10px 12px; } #snd svg, #fs svg { width: 26px; height: 26px; }
   }
-  @media (pointer: coarse) { .keys { display: none; } }
+  #hint { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; pointer-events: none;
+          color: #fff; font-size: 44px; font-style: italic; letter-spacing: .05em; text-shadow: 0 2px 8px rgba(0,0,0,.45);
+          transition: opacity 1.5s; }
+  #hint.gone { opacity: 0; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="bar"><button id="fs" title="Full screen (F); W or X to exit">full screen</button><button id="fsx" title="Exit full screen" aria-label="Exit full screen">✕</button><button id="snd" class="off" title="Sound on/off (S)" aria-label="Sound on/off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></g><g class="x"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g></svg></button></div>
-<div id="hint">Swipe across the slats to spin them — fast or slow, several fingers at once. Hold a finger on one to catch it.<span class="keys"> (Mouse: just move across them.)</span></div>
+<div id="hint">…swipe…</div>
+<div id="bar"><button id="fs" title="Full screen (F); W or X to exit" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6"/><path d="M15 3h6v6"/><path d="M21 15v6h-6"/><path d="M9 21H3v-6"/></svg></button><button id="fsx" title="Exit full screen" aria-label="Exit full screen">✕</button><button id="snd" class="off" title="Sound on/off (S)" aria-label="Sound on/off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></g><g class="x"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g></svg></button></div>
 <script>
 // Port of rotating_boxes.pde (2007). Each slat turns about its vertical axis; whatever sweeps
 // across it sets its spin to the sweep's horizontal speed (px per frame = degrees per frame).
@@ -56,6 +55,7 @@ function layout() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   // Original: 24 slats, 25 px each, across 600 px. Keep about that look, but never too thin or fat.
   const n = Math.max(8, Math.round(W / Math.max(22, Math.min(48, W / 24))));
@@ -66,15 +66,18 @@ function layout() {
 addEventListener('resize', layout);
 layout();
 
-// ---- pointers: every touch and the mouse (hovering or dragging) ----
+// ---- pointers: every touch, and the mouse only while a button is down ----
 const ptrs = new Map();   // id -> { x, px } : current x and x at the previous frame
+const hint = document.getElementById('hint');
+const hideHint = () => hint.classList.add('gone');
+setTimeout(hideHint, 6000);
 function track(e) {
-  if (e.pointerType !== 'mouse' && e.type === 'pointermove' && !ptrs.has(e.pointerId)) return;
+  if (e.type === 'pointermove' && !ptrs.has(e.pointerId)) return;   // only pointers that went down
   const p = ptrs.get(e.pointerId);
   if (p) p.x = e.clientX; else ptrs.set(e.pointerId, { x: e.clientX, px: e.clientX });
   hideHint();
 }
-function drop(e) { if (e.pointerType !== 'mouse' || e.type === 'pointerleave') ptrs.delete(e.pointerId); }
+function drop(e) { ptrs.delete(e.pointerId); }
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture?.(e.pointerId); track(e); });
 cv.addEventListener('pointermove', track);
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => cv.addEventListener(t, drop));
@@ -96,14 +99,15 @@ function step(s, f) {
   const sgn = Math.sign(s.speed) || 1;
   if (Math.abs(s.speed) < MIN_SPEED && s.angle !== 0) s.speed = MIN_SPEED * sgn;
   if (Math.abs(s.speed) > MAX_SPEED) s.speed = MAX_SPEED * sgn;
-  if (Math.abs(s.speed) <= MIN_SPEED + 1e-9 && s.angle !== 0) {
-    // slow final click round: stop exactly at face-on
-    const da = s.speed * f;
-    if (s.speed > 0 && s.angle + da >= 360 || s.speed < 0 && s.angle + da <= 0) {
-      s.angle = 0; s.speed = 0; click(s); return;
-    }
+  const next = s.angle + s.speed * f;
+  const crossed = s.speed > 0 && next >= 360 || s.speed < 0 && s.angle > 0 && next <= 0;
+  if (crossed) {
+    click(s);                                    // every time it comes round face-on (yellow)
+    if (Math.abs(s.speed) <= MIN_SPEED + 1e-9) { s.angle = 0; s.speed = 0; return; }   // slow final click round: rest
+  } else if (s.speed > 0 && s.angle < 180 && next >= 180 || s.speed < 0 && s.angle > 180 && next <= 180) {
+    click(s, true);                              // fully turned away (brown): a different click
   }
-  s.angle = ((s.angle + s.speed * f) % 360 + 360) % 360;
+  s.angle = (next % 360 + 360) % 360;
   s.speed *= Math.pow(DECAY, f);
   if (s.angle === 0 && Math.abs(s.speed) < MIN_SPEED) s.speed = 0;
 }
@@ -131,42 +135,37 @@ function frame(now) {
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
-// ---- sound: a soft wooden click as each slat comes back to rest ----
-let ac = null, noise = null, soundOn = false, lastClick = 0;
+// ---- sound: Boom Balls' bonk, louder, each time a slat comes round face-on ----
+const GAIN = 2.5;
+let ac = null, master = null, bonks = [], soundOn = false, lastClick = 0;
 function unlockAudio() {
-  if (!ac) {
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    ac = new AC();
-    noise = ac.createBuffer(1, Math.round(ac.sampleRate * 0.05), ac.sampleRate);
-    const d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.006));
-  }
-  if (ac.state === 'suspended') ac.resume();
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  ac = new AC();
+  const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);   // keeps bursts of clicks from clipping
+  master = ac.createGain(); master.gain.value = GAIN; master.connect(comp);
+  for (let i = 0; i < 2; i++) fetch(`sounds/bonk${i}.mp3`).then(r => r.arrayBuffer())
+    .then(buf => new Promise((ok, no) => ac.decodeAudioData(buf, ok, no))).then(d => { bonks[i] = d; }).catch(() => {});
 }
-function click(s) {
-  if (!soundOn || !ac || ac.state !== 'running') return;
+function click(s, back) {
+  if (!soundOn || !ac) return;
+  if (ac.state === 'suspended') ac.resume();
+  const buf = bonks[Math.floor(Math.random() * bonks.length)] || bonks.find(Boolean);
+  if (!buf) return;
   const t = ac.currentTime;
-  if (t - lastClick < 0.012) return;            // many slats landing together: don't pile up
+  if (t - lastClick < 0.015) return;            // many slats at once: keep the clicks discrete
   lastClick = t;
-  const src = ac.createBufferSource(); src.buffer = noise;
-  src.playbackRate.value = 0.85 + Math.random() * 0.3;
-  const bp = ac.createBiquadFilter(); bp.type = 'bandpass';
-  bp.frequency.value = 1400 + Math.random() * 500; bp.Q.value = 4;
-  const g = ac.createGain(); g.gain.value = 0.35;
-  let out = g;
-  if (ac.createStereoPanner) { const pan = ac.createStereoPanner(); pan.pan.value = ((s.i + 0.5) / slats.length) * 1.4 - 0.7; g.connect(pan); out = pan; }
-  src.connect(bp); bp.connect(g); out.connect(ac.destination);
+  const src = ac.createBufferSource(); src.buffer = buf;
+  if (back) src.playbackRate.value = 0.6;      // brown side: lower, duller
+  let out = src;
+  if (s && ac.createStereoPanner) { const pan = ac.createStereoPanner(); pan.pan.value = ((s.i + 0.5) / slats.length) * 1.4 - 0.7; src.connect(pan); out = pan; }
+  out.connect(master);
   src.start(t);
 }
 ['pointerdown', 'touchend', 'click', 'keydown'].forEach(t => addEventListener(t, unlockAudio, { passive: true }));
 const sndBtn = document.getElementById('snd');
 function toggleSound() { soundOn = !soundOn; sndBtn.classList.toggle('off', !soundOn); sndBtn.setAttribute('aria-pressed', soundOn); if (soundOn) unlockAudio(); }
 sndBtn.addEventListener('click', () => { toggleSound(); sndBtn.blur(); });
-
-// ---- hint ----
-const hint = document.getElementById('hint');
-let hintGone = false;
-function hideHint() { if (hintGone) return; hintGone = true; setTimeout(() => hint.style.opacity = 0, 1500); }
 
 // ---- full screen (as in Boom Balls): button or F to enter; W or X (or Esc) to exit ----
 const de = document.documentElement;
@@ -178,7 +177,6 @@ const setFull = on => {
   document.body.classList.toggle('needx', on && !(fsEl() && safariDrawsX));
 };
 function enterFull() {
-  hideHint();
   if (fsEl()) return;
   setFull(true);
   if (document.fullscreenEnabled || document.webkitFullscreenEnabled)
