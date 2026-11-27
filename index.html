@@ -37,14 +37,7 @@
           transition: opacity 1.5s; }
   #hint.gone { opacity: 0; }
   #hint.quick { transition: opacity .2s; }
-  /* iPhone (no full-screen API in any iOS browser): "full screen" makes the page scrollable so the
-     browser's toolbars collapse (programmatic scroll, or the first swipe), then locks it there. */
-  html.pfull, html.pfull body { height: auto; overflow: visible; }
-  html.pfull { overflow-y: auto; }
-  html.pfull body { position: static; display: block; min-height: 200vh; touch-action: pan-y; }
-  html.pfull canvas { position: fixed; left: 0; top: 0; touch-action: pan-y; }
-  html.pfull.locked body, html.pfull.locked canvas { touch-action: none; }
-  body.standalone #fs { display: none; }    /* launched from the home screen: already full screen */
+  body.standalone #fs, body.nofs #fs { display: none; }  /* home-screen launch: already full screen; iPhone browser: no full screen to offer */
 </style>
 </head>
 <body>
@@ -92,8 +85,7 @@ function drop(e) { ptrs.delete(e.pointerId); }
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture?.(e.pointerId); track(e); });
 cv.addEventListener('pointermove', track);
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => cv.addEventListener(t, drop));
-const pScrollFn = () => document.documentElement.classList.contains('pfull') && !document.documentElement.classList.contains('locked'); // iPhone: toolbars still collapsing
-['touchstart', 'touchmove'].forEach(t => cv.addEventListener(t, e => { if (!pScrollFn()) e.preventDefault(); }, { passive: false }));
+['touchstart', 'touchmove'].forEach(t => cv.addEventListener(t, e => e.preventDefault(), { passive: false }));
 
 // ---- simulation ----
 function sweep(f) {
@@ -148,20 +140,33 @@ requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 
 // ---- sound: Boom Balls' bonk, louder, each time a slat comes round face-on ----
-const GAIN = 2.5;
+const GAIN = 1.2;   // was 2.5; quieter clicks (2026-11-27)
 let ac = null, master = null, bonks = [], soundOn = false, lastClick = 0;
+// iPhone: a 'playback' audio session plays even with the ring/silent switch on silent (iOS 16.4+).
+// Set once, before any audio context exists (setting it again on every tap was suspect).
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+// After the phone sleeps (or the tab is backgrounded) iOS leaves the old context dead: resume() never
+// brings it back. So the first gesture after coming back builds a fresh context; decoded sounds are reused.
+let audioStale = false;
+document.addEventListener('visibilitychange', () => { if (document.hidden) audioStale = true; });
+addEventListener('pageshow', e => { if (e.persisted) audioStale = true; });
 function unlockAudio() {
-  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  // iOS only really unlocks when something plays inside the gesture: a one-sample silent blip
+  const blip = () => { const b = ac.createBufferSource(); b.buffer = ac.createBuffer(1, 1, 22050); b.connect(ac.destination); b.start(0); };
+  if (ac && !audioStale) { if (ac.state !== 'running') { ac.resume(); blip(); } return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+  const old = ac; audioStale = false;
   ac = new AC();
+  blip();
   const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);   // keeps bursts of clicks from clipping
   master = ac.createGain(); master.gain.value = GAIN; master.connect(comp);
+  if (old) { old.close?.().catch(() => {}); return; } // sounds already loaded
   for (let i = 0; i < 2; i++) fetch(`sounds/bonk${i}.mp3`).then(r => r.arrayBuffer())
     .then(buf => new Promise((ok, no) => ac.decodeAudioData(buf, ok, no))).then(d => { bonks[i] = d; }).catch(() => {});
 }
 function click(s, back) {
   if (!soundOn || !ac) return;
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state !== 'running') ac.resume();   // also 'interrupted' (iOS, after a call or app switch)
   const buf = bonks[Math.floor(Math.random() * bonks.length)] || bonks.find(Boolean);
   if (!buf) return;
   const t = ac.currentTime;
@@ -189,33 +194,20 @@ const setFull = on => {
   document.body.classList.toggle('needx', on && !(fsEl() && safariDrawsX));
 };
 function enterFull() {
-  if (fsEl()) return;
+  if (fsEl() || noFs) return;
   setFull(true);
-  if (document.fullscreenEnabled || document.webkitFullscreenEnabled)
-    (de.requestFullscreen || de.webkitRequestFullscreen)?.call(de)?.catch?.(() => {});
-  else if (!standalone) pageFull(true); // iPhone
+  (de.requestFullscreen || de.webkitRequestFullscreen).call(de)?.catch?.(() => setFull(false));
 }
 function exitFull() {
   setFull(false);
-  pageFull(false);
   if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
 }
-// Launched from a home-screen icon the page is already full screen: no button needed.
+// iPhone (Safari or Chrome) has no page full screen at all, so no button there; launched from a
+// home-screen icon the page is already full screen, so no button there either.
 const standalone = navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
 document.body.classList.toggle('standalone', standalone);
-// iPhone: scroll the page so the browser collapses its toolbars; lock once they have (the canvas grows to fill).
-let baseH = 0;
-function pageFull(on) {
-  de.classList.toggle('pfull', on); de.classList.remove('locked');
-  if (on) { baseH = innerHeight; requestAnimationFrame(() => scrollTo(0, innerHeight)); }
-  else scrollTo(0, 0);
-}
-const checkBars = () => {
-  if (!de.classList.contains('pfull')) return;
-  de.classList.toggle('locked', innerHeight > baseH + 20);  // toolbars back (e.g. tapped the address bar): unlock for another swipe
-};
-addEventListener('resize', checkBars); visualViewport?.addEventListener('resize', checkBars);
-addEventListener('touchend', () => { if (de.classList.contains('pfull') && scrollY > 0) setTimeout(() => de.classList.add('locked'), 400); });
+const noFs = !(document.fullscreenEnabled || document.webkitFullscreenEnabled) || !(de.requestFullscreen || de.webkitRequestFullscreen);
+document.body.classList.toggle('nofs', noFs);
 const fsBtn = document.getElementById('fs');
 fsBtn.addEventListener('click', () => { enterFull(); fsBtn.blur(); });
 document.getElementById('fsx').addEventListener('click', exitFull);
