@@ -18,17 +18,17 @@
   #bar button { background: rgba(60,40,10,.55); border: 1px solid rgba(255,240,200,.4); color: #fff8e0; border-radius: 4px;
                 padding: 3px 8px; cursor: pointer; font: inherit; display: flex; align-items: center; justify-content: center; }
   #snd, #fs { padding: 3px 6px; }
-  #snd svg, #fs svg { width: 18px; height: 18px; display: block; }
+  #snd svg, #fs svg, #fsx svg { width: 18px; height: 18px; display: block; }
   #snd .x { display: none; } #snd.off .x { display: inline; } #snd.off .waves { display: none; }
   #fsx { display: none !important; }
   body.full #fs { display: none; }           /* full screen keeps the sound button */
-  @media (pointer: coarse) { body.full.needx #fsx { display: flex !important; } } /* one exit X: ours, unless Safari's full screen shows its own */
+  @media (pointer: coarse) { body.full.needx #fsx { display: flex !important; } } /* one exit control: ours, unless Safari's full screen shows its own */
   /* phones / touch screens: bigger controls and text, clear of the notch and home bar */
   @media (pointer: coarse) {
     body { font-size: 17px; }
     #bar { top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); }
     #bar button { padding: 10px 16px; border-radius: 8px; }
-    #snd, #fs, #fsx { padding: 10px 12px; } #snd svg, #fs svg { width: 26px; height: 26px; }
+    #snd, #fs, #fsx { padding: 10px 12px; } #snd svg, #fs svg, #fsx svg { width: 26px; height: 26px; }
   }
   #hint { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; pointer-events: none;
           color: #fff; font-size: 44px; font-style: italic; letter-spacing: .05em; text-shadow: 0 2px 8px rgba(0,0,0,.45);
@@ -39,7 +39,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hint">…swipe…</div>
-<div id="bar"><button id="fs" title="Full screen (F); W or X to exit" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6"/><path d="M15 3h6v6"/><path d="M21 15v6h-6"/><path d="M9 21H3v-6"/></svg></button><button id="fsx" title="Exit full screen" aria-label="Exit full screen">✕</button><button id="snd" class="off" title="Sound on/off (S)" aria-label="Sound on/off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></g><g class="x"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g></svg></button></div>
+<div id="bar"><button id="fs" title="Full screen (F); W or X to exit" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6"/><path d="M15 3h6v6"/><path d="M21 15v6h-6"/><path d="M9 21H3v-6"/></svg></button><button id="fsx" title="Exit full screen" aria-label="Exit full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v6H3"/><path d="M21 9h-6V3"/><path d="M15 21v-6h6"/><path d="M3 15h6v6"/></svg></button><button id="snd" class="off" title="Sound on/off (S)" aria-label="Sound on/off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></g><g class="x"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g></svg></button></div>
 <script>
 // Port of rotating_boxes.pde (2007). Each slat turns about its vertical axis; whatever sweeps
 // across it sets its spin to the sweep's horizontal speed (px per frame = degrees per frame).
