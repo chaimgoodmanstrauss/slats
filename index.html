@@ -34,6 +34,7 @@
           color: #fff; font-size: 44px; font-style: italic; letter-spacing: .05em; text-shadow: 0 2px 8px rgba(0,0,0,.45);
           transition: opacity 1.5s; }
   #hint.gone { opacity: 0; }
+  #hint.quick { transition: opacity .2s; }
 </style>
 </head>
 <body>
@@ -68,14 +69,14 @@ layout();
 
 // ---- pointers: every touch, and the mouse only while a button is down ----
 const ptrs = new Map();   // id -> { x, px } : current x and x at the previous frame
+// ---- hint: fades slowly on its own, quickly as soon as a finger or mouse goes down ----
 const hint = document.getElementById('hint');
-const hideHint = () => hint.classList.add('gone');
-setTimeout(hideHint, 6000);
+setTimeout(() => hint.classList.add('gone'), 6000);
+addEventListener('pointerdown', () => hint.classList.add('quick', 'gone'), { capture: true, once: true });
 function track(e) {
   if (e.type === 'pointermove' && !ptrs.has(e.pointerId)) return;   // only pointers that went down
   const p = ptrs.get(e.pointerId);
   if (p) p.x = e.clientX; else ptrs.set(e.pointerId, { x: e.clientX, px: e.clientX });
-  hideHint();
 }
 function drop(e) { ptrs.delete(e.pointerId); }
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture?.(e.pointerId); track(e); });
