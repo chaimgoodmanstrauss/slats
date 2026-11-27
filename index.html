@@ -6,6 +6,8 @@
 <title>Slats</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Slats">
 <style>
@@ -35,6 +37,14 @@
           transition: opacity 1.5s; }
   #hint.gone { opacity: 0; }
   #hint.quick { transition: opacity .2s; }
+  /* iPhone (no full-screen API in any iOS browser): "full screen" makes the page scrollable so the
+     browser's toolbars collapse (programmatic scroll, or the first swipe), then locks it there. */
+  html.pfull, html.pfull body { height: auto; overflow: visible; }
+  html.pfull { overflow-y: auto; }
+  html.pfull body { position: static; display: block; min-height: 200vh; touch-action: pan-y; }
+  html.pfull canvas { position: fixed; left: 0; top: 0; touch-action: pan-y; }
+  html.pfull.locked body, html.pfull.locked canvas { touch-action: none; }
+  body.standalone #fs { display: none; }    /* launched from the home screen: already full screen */
 </style>
 </head>
 <body>
@@ -82,7 +92,8 @@ function drop(e) { ptrs.delete(e.pointerId); }
 cv.addEventListener('pointerdown', e => { cv.setPointerCapture?.(e.pointerId); track(e); });
 cv.addEventListener('pointermove', track);
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => cv.addEventListener(t, drop));
-['touchstart', 'touchmove'].forEach(t => cv.addEventListener(t, e => e.preventDefault(), { passive: false }));
+const pScrollFn = () => document.documentElement.classList.contains('pfull') && !document.documentElement.classList.contains('locked'); // iPhone: toolbars still collapsing
+['touchstart', 'touchmove'].forEach(t => cv.addEventListener(t, e => { if (!pScrollFn()) e.preventDefault(); }, { passive: false }));
 
 // ---- simulation ----
 function sweep(f) {
@@ -182,11 +193,29 @@ function enterFull() {
   setFull(true);
   if (document.fullscreenEnabled || document.webkitFullscreenEnabled)
     (de.requestFullscreen || de.webkitRequestFullscreen)?.call(de)?.catch?.(() => {});
+  else if (!standalone) pageFull(true); // iPhone
 }
 function exitFull() {
   setFull(false);
+  pageFull(false);
   if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
 }
+// Launched from a home-screen icon the page is already full screen: no button needed.
+const standalone = navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+document.body.classList.toggle('standalone', standalone);
+// iPhone: scroll the page so the browser collapses its toolbars; lock once they have (the canvas grows to fill).
+let baseH = 0;
+function pageFull(on) {
+  de.classList.toggle('pfull', on); de.classList.remove('locked');
+  if (on) { baseH = innerHeight; requestAnimationFrame(() => scrollTo(0, innerHeight)); }
+  else scrollTo(0, 0);
+}
+const checkBars = () => {
+  if (!de.classList.contains('pfull')) return;
+  de.classList.toggle('locked', innerHeight > baseH + 20);  // toolbars back (e.g. tapped the address bar): unlock for another swipe
+};
+addEventListener('resize', checkBars); visualViewport?.addEventListener('resize', checkBars);
+addEventListener('touchend', () => { if (de.classList.contains('pfull') && scrollY > 0) setTimeout(() => de.classList.add('locked'), 400); });
 const fsBtn = document.getElementById('fs');
 fsBtn.addEventListener('click', () => { enterFull(); fsBtn.blur(); });
 document.getElementById('fsx').addEventListener('click', exitFull);
