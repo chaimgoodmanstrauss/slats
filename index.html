@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary">
 <meta name="description" content="Flip slats.">
 <!-- og:end -->
-<link rel="stylesheet" href="https://chaimgoodmanstrauss.com/cgs-ui.css?v=2026120811">
+<link rel="stylesheet" href="https://chaimgoodmanstrauss.com/cgs-ui.css?v=2026121901">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
@@ -34,9 +34,6 @@
   #snd, #fs { padding: 3px 6px; }
   #snd svg, #fs svg, #fsx svg { width: 18px; height: 18px; display: block; }
   #snd .x { display: none; } #snd.off .x { display: inline; } #snd.off .waves { display: none; }
-  #fsx { display: none !important; }
-  body.full #fs { display: none; }           /* full screen keeps the sound button */
-  @media (pointer: coarse) { body.full.needx #fsx { display: flex !important; } } /* one exit control: ours, unless Safari's full screen shows its own */
   /* phones / touch screens: bigger controls and text, clear of the notch and home bar */
   @media (pointer: coarse) {
     body { font-size: 17px; }
@@ -49,13 +46,13 @@
           transition: opacity 1.5s; }
   #hint.gone { opacity: 0; }
   #hint.quick { transition: opacity .2s; }
-  body.standalone #fs, body.nofs #fs { display: none; }  /* home-screen launch: already full screen; iPhone browser: no full screen to offer */
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="hint">…swipe…</div>
-<div id="bar"><button id="fs" title="Full screen (F); W or X to exit" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6"/><path d="M15 3h6v6"/><path d="M21 15v6h-6"/><path d="M9 21H3v-6"/></svg></button><button id="fsx" title="Exit full screen" aria-label="Exit full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v6H3"/><path d="M21 9h-6V3"/><path d="M15 21v-6h6"/><path d="M3 15h6v6"/></svg></button><button id="snd" class="off" title="Sound on/off (S)" aria-label="Sound on/off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></g><g class="x"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g></svg></button></div>
+<div id="bar"><button id="fs" class="cgs-fs" data-tip="Full screen (F); W or X to exit" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V3h6"/><path d="M15 3h6v6"/><path d="M21 15v6h-6"/><path d="M9 21H3v-6"/></svg></button><button id="fsx" class="cgs-fsx" data-tip="Exit full screen" aria-label="Exit full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v6H3"/><path d="M21 9h-6V3"/><path d="M15 21v-6h6"/><path d="M3 15h6v6"/></svg></button><button id="snd" class="off" data-tip="Sound on/off (S)" aria-label="Sound on/off" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z" fill="currentColor"/><g class="waves"><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></g><g class="x"><path d="m16 9 6 6"/><path d="m22 9-6 6"/></g></svg></button></div>
+<script src="https://chaimgoodmanstrauss.com/cgs-ui.js?v=2026121901"></script>
 <script>
 // Port of rotating_boxes.pde (2007). Each slat turns about its vertical axis; whatever sweeps
 // across it sets its spin to the sweep's horizontal speed (px per frame = degrees per frame).
@@ -159,22 +156,32 @@ let ac = null, master = null, bonks = [], soundOn = false, lastClick = 0;
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
 // After the phone sleeps (or the tab is backgrounded) iOS leaves the old context dead: resume() never
 // brings it back. So the first gesture after coming back builds a fresh context; decoded sounds are reused.
-let audioStale = false;
+let audioStale = false, audioRan = false;   // audioRan: this context has been running, so if it isn't now, iOS stopped it
 document.addEventListener('visibilitychange', () => { if (document.hidden) audioStale = true; });
 addEventListener('pageshow', e => { if (e.persisted) audioStale = true; });
-function unlockAudio() {
+// Decoded apart from the playing context, so replacing that one while sounds load loses nothing; a sound that failed to load is tried again at the next gesture.
+const loading = new Set();
+function loadSound(url, has, put) {
+  if (has() || loading.has(url)) return; loading.add(url);
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  fetch(url).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); })
+    .then(buf => new Promise((ok, no) => new OAC(1, 1, 44100).decodeAudioData(buf, ok, no))).then(put).catch(() => {}).finally(() => loading.delete(url));
+}
+function unlockAudio(e) {
+  if (e?.type === 'pointerdown' && e.pointerType !== 'mouse') return;   // touch: at touchend (a finger going down doesn't count on iOS)
+  for (let i = 0; i < 2; i++) loadSound(`sounds/bonk${i}.mp3`, () => bonks[i], d => { bonks[i] = d; });
   // iOS only really unlocks when something plays inside the gesture: a one-sample silent blip
   const blip = () => { const b = ac.createBufferSource(); b.buffer = ac.createBuffer(1, 1, 22050); b.connect(ac.destination); b.start(0); };
-  if (ac && !audioStale) { if (ac.state !== 'running') { ac.resume(); blip(); } return; }
+  if (ac && !audioStale && (ac.state === 'running' || !audioRan)) { if (ac.state !== 'running') { ac.resume(); blip(); } return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-  const old = ac; audioStale = false;
-  ac = new AC();
+  const old = ac; audioStale = audioRan = false;
+  const me = ac = new AC();
+  const ran = () => { if (ac === me && me.state === 'running') audioRan = true; }; me.onstatechange = ran; ran();
+  if (me.state !== 'running') me.resume();
   blip();
   const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination);   // keeps bursts of clicks from clipping
   master = ac.createGain(); master.gain.value = GAIN; master.connect(comp);
-  if (old) { old.close?.().catch(() => {}); return; } // sounds already loaded
-  for (let i = 0; i < 2; i++) fetch(`sounds/bonk${i}.mp3`).then(r => r.arrayBuffer())
-    .then(buf => new Promise((ok, no) => ac.decodeAudioData(buf, ok, no))).then(d => { bonks[i] = d; }).catch(() => {});
+  if (old) old.close?.().catch(() => {});
 }
 function click(s, back) {
   if (!soundOn || !ac) return;
@@ -197,37 +204,9 @@ function toggleSound() { soundOn = !soundOn; sndBtn.classList.toggle('off', !sou
 sndBtn.addEventListener('click', () => { toggleSound(); sndBtn.blur(); });
 
 // ---- full screen (as in Boom Balls): button or F to enter; W or X (or Esc) to exit ----
-const de = document.documentElement;
-const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
-const ua = navigator.userAgent;
-const safariDrawsX = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|Chrome|Chromium|Android|Firefox/.test(ua);
-const setFull = on => {
-  document.body.classList.toggle('full', on);
-  document.body.classList.toggle('needx', on && !(fsEl() && safariDrawsX));
-};
-function enterFull() {
-  if (fsEl() || noFs) return;
-  setFull(true);
-  (de.requestFullscreen || de.webkitRequestFullscreen).call(de)?.catch?.(() => setFull(false));
-}
-function exitFull() {
-  setFull(false);
-  if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document)?.catch?.(() => {});
-}
-// iPhone (Safari or Chrome) has no page full screen at all, so no button there; launched from a
-// home-screen icon the page is already full screen, so no button there either.
-const standalone = navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-document.body.classList.toggle('standalone', standalone);
-const noFs = !(document.fullscreenEnabled || document.webkitFullscreenEnabled) || !(de.requestFullscreen || de.webkitRequestFullscreen);
-document.body.classList.toggle('nofs', noFs);
-const fsBtn = document.getElementById('fs');
-fsBtn.addEventListener('click', () => { enterFull(); fsBtn.blur(); });
-document.getElementById('fsx').addEventListener('click', exitFull);
-['fullscreenchange', 'webkitfullscreenchange'].forEach(t => document.addEventListener(t, () => setFull(!!fsEl())));
+cgsUI.fullscreen({ home: 'Slats' });   // the kit's; on iPhone (no page full screen) the button opens the home-screen tip
 addEventListener('keydown', e => {
   if (e.key === 's' || e.key === 'S') toggleSound();
-  else if (e.key === 'f' || e.key === 'F') enterFull();
-  else if (e.key === 'w' || e.key === 'W' || e.key === 'x' || e.key === 'X') exitFull();
 });
 </script>
 <script src="https://chaimgoodmanstrauss.com/gallery-button.js" defer></script>
