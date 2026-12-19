@@ -4,6 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Slats</title>
+<!-- og:begin (link previews; written by claude-code-sessions/og-tags.py, edit there) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Chaim Goodman-Strauss">
+<meta property="og:title" content="Slats">
+<meta property="og:description" content="Flip slats.">
+<meta property="og:url" content="https://chaimgoodmanstrauss.com/slats/">
+<meta property="og:image" content="https://chaimgoodmanstrauss.com/icons/slats.jpg?v=d39f12cf">
+<meta property="og:image:alt" content="Slats">
+<meta name="twitter:card" content="summary">
+<meta name="description" content="Flip slats.">
+<!-- og:end -->
 <link rel="stylesheet" href="https://chaimgoodmanstrauss.com/cgs-ui.css?v=2026120811">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -51,7 +62,7 @@
 // Spin decays; once it falls to the minimum speed the slat keeps clicking slowly round, in the
 // same direction, until it is back face-on.
 const DECAY = 0.995, MIN_SPEED = 1, MAX_SPEED = 12, FRAME = 1000 / 60;
-const FRONT = [218, 175, 27], EDGE = [171, 136, 43];   // colour at cos = 1 and cos = 0 (extrapolated past 0 for the back)
+const FRONT = [218, 175, 27], EDGE = [171, 136, 43];   // color at cos = 1 and cos = 0 (extrapolated past 0 for the back)
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let W = 0, H = 0, pitch = 25, slats = [];
